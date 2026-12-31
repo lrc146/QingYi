@@ -1,0 +1,14 @@
+# 构建输出与私有依赖（补丁版 GPUI、着色器编译器、临时脚本）
+/target/
+
+# 历次交付物（可执行文件与源码包），通过 GitHub Release 分发
+/release-*/
+/qingyi-0.2.0-source.zip
+*.zip
+
+# 系统与编辑器杂项
+Thumbs.db
+desktop.ini
+.DS_Store
+.vscode/
+.idea/
