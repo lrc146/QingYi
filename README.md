@@ -21,6 +21,12 @@
 - **外观**：浅色、深色或跟随系统；背景可选实时毛玻璃、模糊壁纸或纯色；10 个主题色点、跟随系统色、系统取色器与自定义 RGB；透明度与显色浓度可调。
 - **系统集成**：托盘图标、开机自启、单实例、代理设置（跟随系统 / 不使用 / 自定义）。
 
+## 界面截图
+
+| 外观设置 | 划词助手 |
+|---|---|
+| <img src="shots/v0.5.0-appearance.png" width="420" alt="外观设置"> | <img src="shots/v0.5.0-assistant.png" width="420" alt="划词助手"> |
+
 ## 使用
 
 ### 划词
@@ -109,7 +115,7 @@ qingyi/
 ├─ tools/          构建辅助：build-windows.ps1、compile-shader.c、qingyi.manifest、qingyi.rc、app-icon.rs
 ├─ build.rs        构建脚本：生成图标与版本资源、嵌入清单
 ├─ Cargo.toml / Cargo.lock
-├─ shots/          早期界面截图
+├─ shots/          界面截图（早期版本与 0.5.0）
 ├─ docs/           开发文档
 └─ README.md
 ```
