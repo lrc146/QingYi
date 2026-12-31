@@ -37,6 +37,26 @@ try {
         if (!$src.Contains($above) -or ([regex]::Matches($src,[regex]::Escape($additive))).Count -ne 2) { throw 'GPUI renderer has changed' }
         [IO.File]::WriteAllText($native,$src.Replace($above,$behind).Replace($additive,$over),$utf8)
     }
+    # A hidden window must never be shown as a side effect. GPUI restores every window
+    # whose monitor went away (handle_display_change_msg) and applies a pending
+    # placement on activate(); both would pop the keep-alive window onto the desktop
+    # as a transparent, click-eating rectangle.
+    $events = Join-Path $stage.FullName 'gpui-0.2.2/src/platform/windows/events.rs'
+    $window = Join-Path $stage.FullName 'gpui-0.2.2/src/platform/windows/window.rs'
+    $show = 'let _ = ShowWindow(handle, SW_SHOWNORMAL);'
+    $showKept = 'if IsWindowVisible(handle).as_bool() { let _ = ShowWindow(handle, SW_SHOWNORMAL); }'
+    $place = 'this.set_window_placement().log_err();'
+    $placeKept = 'if unsafe { IsWindowVisible(hwnd).as_bool() } { this.set_window_placement().log_err(); }'
+    $ev = [IO.File]::ReadAllText($events)
+    if (!$ev.Contains($showKept)) {
+        if (([regex]::Matches($ev,[regex]::Escape($show))).Count -ne 1) { throw 'GPUI display-change handler has changed' }
+        [IO.File]::WriteAllText($events,$ev.Replace($show,$showKept),$utf8)
+    }
+    $wn = [IO.File]::ReadAllText($window)
+    if (!$wn.Contains($placeKept)) {
+        if (([regex]::Matches($wn,[regex]::Escape($place))).Count -ne 1) { throw 'GPUI activate handler has changed' }
+        [IO.File]::WriteAllText($window,$wn.Replace($place,$placeKept),$utf8)
+    }
     $local = $stage.FullName.Replace('\','/') + '/gpui-0.2.2'
     [IO.File]::WriteAllText((Join-Path $pwd 'target/glass.toml'),('paths = ["' + $local + '"]'),$utf8)
     $env:QINGYI_COMPOSE = 'layered'

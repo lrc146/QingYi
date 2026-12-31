@@ -25,11 +25,12 @@
 GPUI 0.2.2 原版把交换链放在原生子窗口之上，并且 DirectComposition 的目标 alpha 是相加的。轻译要「原生分层 EDIT 在上、GPUI 画布在下」，所以用一份私有副本：
 
 - 补丁位置：`target/glass-src/gpui-0.2.2/`，通过 `target/glass.toml` 的 `paths` 覆盖。`glass.toml` 里是**绝对路径**，项目搬走要改。
-- 与原版相比**只有一个文件不同**：`src/platform/windows/directx_renderer.rs`，共 3 行：
-  - `CreateTargetForHwnd(hwnd, true)` → `false`（1 处）：交换链放到分层 EDIT 之后。
-  - `desc.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ONE` → `D3D11_BLEND_INV_SRC_ALPHA`（2 处）：预乘 alpha 必须和 RGB 一样衰减，否则半透明白面板第二次绘制会发灰。
-- 不要改共享 cargo registry。`tools/build-windows.ps1:12-13` 明确只改私有副本；`:21` 校验 `gpui-0.2.2.crate` 的 SHA-256；`:33-38` 用计数做守卫（原版里 `D3D11_BLEND_ONE` 必须恰好 2 处，打完补丁后 `D3D11_BLEND_INV_SRC_ALPHA` 必须恰好 3 处），对不上就抛 `GPUI renderer has changed`。
-- 核验办法：把 `target\gpui-0.2.2\`（原版副本）和 `target\glass-src\gpui-0.2.2\` 逐文件比哈希，应当只有上面那一个文件不同。
+- 与原版相比**只有三个文件不同**：
+  - `src/platform/windows/directx_renderer.rs`（3 行）：`CreateTargetForHwnd(hwnd, true)` → `false`（1 处，交换链放到分层 EDIT 之后）；`desc.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ONE` → `D3D11_BLEND_INV_SRC_ALPHA`（2 处，预乘 alpha 必须和 RGB 一样衰减，否则半透明白面板第二次绘制会发灰）。
+  - `src/platform/windows/events.rs`（1 行）：`handle_display_change_msg` 里的 `ShowWindow(handle, SW_SHOWNORMAL)` 加 `IsWindowVisible(handle)` 守卫——显示器变化时只恢复还可见的窗口，隐藏窗口不许冒出来。
+  - `src/platform/windows/window.rs`（1 行）：`activate()` 里的 `set_window_placement()` 同样加 `IsWindowVisible(hwnd)` 守卫——从未显示过的窗口不再因为被激活而显示。
+- 不要改共享 cargo registry。`tools/build-windows.ps1:12-13` 明确只改私有副本；`:21` 校验 `gpui-0.2.2.crate` 的 SHA-256；`:33-38` 用计数做守卫（原版里 `D3D11_BLEND_ONE` 必须恰好 2 处，打完补丁后 `D3D11_BLEND_INV_SRC_ALPHA` 必须恰好 3 处），对不上就抛 `GPUI renderer has changed`；`:40-59` 用同样的计数守卫打上面两处窗口补丁，对不上分别抛 `GPUI display-change handler has changed` / `GPUI activate handler has changed`。
+- 核验办法：把 `target\gpui-0.2.2\`（原版副本）和 `target\glass-src\gpui-0.2.2\` 逐文件比哈希，应当只有上面那三个文件不同。
 
 ## 3. 环境变量与编译期开关
 
@@ -86,7 +87,7 @@ cargo --config "$root\target\glass.toml" test --manifest-path "$root\Cargo.toml"
 | `src/ui/settings.rs` | 4 | 窗口边界、滑杆指针、RGB 通道与拖动不改原值 |
 | 各 1 个 | 4 个文件 | `ui/history.rs`、`ui/settings/editor.rs`、`util.rs`、`platform/icon.rs` |
 
-0.5.0 的 `cargo test --release --locked --offline` 实跑 88 项全过。为避免影响运行中的正式实例，未执行 clean，复用中间缓存并将新程序输出到独立目录。未启动桌面预览。
+0.5.0 的 `cargo test --release --locked --offline` 实跑 88 项全过（修完「显示器变化时冒出透明窗口」后又重跑一次，仍是 88 项全过）。为避免影响运行中的正式实例，未执行 clean，复用中间缓存并将新程序输出到独立目录。验证透明窗口修复时在后台桌面启动过一个预览实例，测完已关闭。
 
 ## 6. 强制重编
 
@@ -129,7 +130,7 @@ Get-CimInstance Win32_Process -Filter "Name='轻译.exe'" | Where-Object { $_.Co
 - `轻译.exe`：与对应构建输出目录哈希一致（瘦身版是 `target\out-050-slim\release\轻译.exe`）；FileVersion 来自 `build.rs:16-21` 替换后的 `tools/qingyi.rc`。
 - `qingyi-<版本>-source.zip`：根目录平铺、路径用正斜杠，条目为 `build.rs`、`Cargo.lock`、`Cargo.toml`、`src/**`、`tools/**`（0.5.0 共 46 个，不含 `docs/`）。
 
-0.5.0 实际产物（体积优化构建，输出目录 `target\out-050-slim\release\`）：`release-0.5.0-slim\轻译.exe` 6,295,040 字节（SHA256 `D8D38870EB3F815A6179C796D11E00843595BE44EF424535AA3961EC7EFD73CD`）；`qingyi-0.5.0-source.zip` 226,076 字节、46 个条目（SHA256 `335440C6DD9E0B178034C9673F45C84E76F2A270882013F4F3CF4A68E0839DF6`），与工作区逐条 SHA256 一致。
+0.5.0 实际产物（体积优化构建，输出目录 `target\out-050-slim\release\`，含透明窗口修复）：`release-0.5.0-slim\轻译.exe` 6,296,576 字节（SHA256 `01F67EE8DEDA6F121EFAF9150F7B0142B6CE2EDB1417E5677DFFB28940C8823F`）；`qingyi-0.5.0-source.zip` 227,409 字节、46 个条目（SHA256 `D659F662E92001FAECE5B12D6B4BCE75A0FAEC4DA17C4773BA16015F031AF4D7`），与工作区逐条 SHA256 一致。
 
 体积优化前的构建（`opt-level = 2`、`lto = false`、`codegen-units = 16`）仍在 `release-0.5.0\轻译.exe`，24,558,080 字节，SHA256 `69b5da6e4e029a6603a49bef16b4fbebba22a1da4e5890a8e3e2f46e097826f8`。瘦身版没有覆盖它，而是单独放在 `release-0.5.0-slim\`。注意：正在运行的实例如果是 `release-0.5.0-slim\轻译.exe`，该文件被占用，不能覆盖或替换；要换新版得等实例退出，或把新版放到新目录。
 

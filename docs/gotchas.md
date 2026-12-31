@@ -10,7 +10,8 @@
 | 原生输入框被 GPUI 画面盖住 | 原版 GPUI 0.2.2 把交换链放在原生子窗口之上 | 私有补丁把 `CreateTargetForHwnd(hwnd, true)` 改成 `false`（`tools/build-windows.ps1:28-29`），原生 EDIT 再加 `WS_EX_LAYERED` + alpha 255（`src/ui/translate.rs:408`、`:431`） |
 | 悬停时文字不变色 | 文字颜色在排版阶段就烘进 `TextRun`，而排版阶段还没有命中框、不套用 `hover` / `active` 样式 | 用 `on_hover` 记状态，在基础样式里设 `text_color`（关闭按钮图标：`src/ui/settings/view.rs:635`、`src/ui/translate.rs:1376`）；`hover` 里只改 `bg` 这类绘制期属性 |
 | 半透明白面板第二次绘制发灰 | DirectComposition 的目标 alpha 是相加的，预乘 alpha 必须和 RGB 一样衰减 | 补丁把 `DestBlendAlpha` 从 `D3D11_BLEND_ONE` 改成 `D3D11_BLEND_INV_SRC_ALPHA`（2 处） |
-| 进程意外退出 | GPUI 0.2 最后一个窗口销毁即退出 | `translate::run` 先开一个 8×8 隐藏 `Host` 窗口保命（`src/ui/translate.rs:97`） |
+| 进程意外退出 | GPUI 0.2 最后一个窗口销毁即退出 | `translate::run` 先开一个 8×8 隐藏 `Host` 窗口保命（`src/ui/translate.rs:97`），并用 `seal` 钉死（见下一行） |
+| 桌面多出一块透明、点不动的区域 | GPUI 在显示器变化（接拔显示器、虚拟显示器、切换主显示器）时会把「从未显示过」的窗口 `ShowWindow(SW_SHOWNORMAL)` 出来；保活窗口带 `WS_EX_NOREDIRECTIONBITMAP`，于是变成几乎铺满全屏的透明矩形并吃掉点击 | 私有补丁给 `handle_display_change_msg` 与 `activate()` 加 `IsWindowVisible` 守卫（`tools/build-windows.ps1:40-59`）；应用侧再把保活窗口压成 8×8、加 `WS_EX_TRANSPARENT｜WS_EX_NOACTIVATE`，并子类化拦下 `WM_SHOWWINDOW` / `WM_DISPLAYCHANGE`（`src/ui/translate.rs` 文件末尾的 `seal` / `keep_hidden`） |
 | 构建出的程序界面不对 | 少了环境变量或补丁 | 必须同时给 `QINGYI_COMPOSE=layered`、`GPUI_FXC_PATH`、`--config target/glass.toml` |
 | `GPUI renderer has changed` | 上游 GPUI 变了，补丁字符串或计数对不上 | 先看 `directx_renderer.rs` 现状，再改 `build-windows.ps1:25-38` 的字符串与计数守卫 |
 

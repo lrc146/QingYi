@@ -104,7 +104,7 @@ pub fn run(rx: async_channel::Receiver<Event>) {
                 focus: false,
                 ..Default::default()
             },
-            |_, cx| cx.new(|_| Host),
+            |w, cx| { seal(hwnd_of(w)); cx.new(|_| Host) },
         ) {
             common::alert(win::hwnd(), &format!("图形初始化失败：{err}"));
             cx.quit();
@@ -1824,4 +1824,79 @@ mod tests {
         assert!(!next.accepts(3));
         assert!(!next.accepts(0));
     }
+}
+
+/// 保活窗口正在被压回去：拦住自己触发的重入。
+static SEALING: AtomicBool = AtomicBool::new(false);
+
+/// 保活窗口的 HWND。
+fn hwnd_of(w: &Window) -> HWND {
+    match HasWindowHandle::window_handle(w).unwrap().as_raw() {
+        RawWindowHandle::Win32(h) => win::from_raw(h.hwnd.get()),
+        _ => unreachable!(),
+    }
+}
+
+/// 保活窗口永远不该出现在桌面上。GPUI 在显示器变化时会把「从未显示过」的窗口显示出来
+/// （`handle_display_change_msg`），而它带 `WS_EX_NOREDIRECTIONBITMAP`，于是变成一块
+/// 透明、还会吃掉点击的大矩形。这里把它压成 8×8、设成点击穿透，并拦下任何显示它的企图。
+fn seal(h: HWND) {
+    unsafe {
+        let _ = SetWindowPos(
+            h,
+            None::<&HWND>,
+            0,
+            0,
+            win::s(8),
+            win::s(8),
+            SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOOWNERZORDER,
+        );
+        let ex = GetWindowLongPtrW(h, GWL_EXSTYLE);
+        let _ = SetWindowLongPtrW(
+            h,
+            GWL_EXSTYLE,
+            ex | WS_EX_TRANSPARENT.0 as isize | WS_EX_NOACTIVATE.0 as isize,
+        );
+        let _ = SetWindowSubclass(h, Some(keep_hidden), 1, 0);
+    }
+}
+
+/// 任何把保活窗口显示出来的企图都压回去；重入时直接放行，免得自己和自己打架。
+unsafe extern "system" fn keep_hidden(
+    h: HWND,
+    msg: u32,
+    w: WPARAM,
+    l: LPARAM,
+    id: usize,
+    _: usize,
+) -> LRESULT {
+    match msg {
+        WM_NCDESTROY => {
+            let _ = windows::Win32::UI::Shell::RemoveWindowSubclass(h, Some(keep_hidden), id);
+        }
+        // 有人想把它显示出来：直接在 WINDOWPOS 里改成「隐藏」，这次显示就不生效。
+        WM_WINDOWPOSCHANGING => {
+            let pwp = l.0 as *mut WINDOWPOS;
+            if !pwp.is_null() {
+                let flags = (*pwp).flags.0;
+                (*pwp).flags = SET_WINDOW_POS_FLAGS((flags | SWP_HIDEWINDOW.0) & !SWP_SHOWWINDOW.0);
+            }
+        }
+        WM_SHOWWINDOW if w.0 != 0 => {
+            if !SEALING.swap(true, Ordering::SeqCst) {
+                let _ = ShowWindow(h, SW_HIDE);
+                SEALING.store(false, Ordering::SeqCst);
+            }
+        }
+        WM_DISPLAYCHANGE => {
+            if !SEALING.swap(true, Ordering::SeqCst) {
+                if IsWindowVisible(h).as_bool() {
+                    let _ = ShowWindow(h, SW_HIDE);
+                }
+                SEALING.store(false, Ordering::SeqCst);
+            }
+        }
+        _ => {}
+    }
+    DefSubclassProc(h, msg, w, l)
 }
