@@ -1,12 +1,12 @@
 # 轻译（QingYi）
 
-一款轻量的 Windows 划词翻译工具。基于 Rust 与 GPUI 0.2.2 原生绘制，界面是实时磨砂玻璃。无授权限制，不含截图与语音功能。
+一款轻量的 Windows 划词翻译工具。基于 Rust 与 GPUI 0.2.2 原生绘制，界面是实时磨砂玻璃。
 
 当前版本：**0.5.0**
 
 ## 下载与运行
 
-到 [Releases](https://github.com/lrc146/QingYi/releases) 下载最新版的 `轻译.exe`，放到任意目录双击运行即可，不需要安装。
+到 [Releases](https://github.com/lrc146/QingYi/releases) 下载最新版的 `default.exe`，放到任意目录双击运行即可，不需要安装。
 
 - 升级前请先从系统托盘退出旧版本，再启动新版。
 - 0.5.0 起程序名为 `轻译.exe`，原有快捷方式需要更新；若开启了开机启动，请在新版中关闭再开启一次以更新路径。
